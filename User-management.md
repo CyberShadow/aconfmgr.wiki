@@ -1,6 +1,3 @@
-User management
-===============
-
 Currently, aconfmgr does not manage users specially; /etc/passwd & co are treated as regular files.
 
 This is sufficient for simple configurations, and has the benefit that changes in these files will show up in the diff when git-diff-ing a configuration after `aconfmgr save`.
