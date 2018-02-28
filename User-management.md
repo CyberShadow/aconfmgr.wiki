@@ -63,7 +63,13 @@ function AddGroup() {
 }
 ```
 
-Then, throughout your configuration, you can use the helpers when necessary.
+Then, throughout your configuration, you can use the helpers when necessary:
+
+```bash
+AddPackage util-linux # Miscellaneous system utilities for Linux
+AddUser uuidd x 68 68 x uuidd / /usr/bin/nologin ''
+AddGroup rfkill x 24
+```
 
 Don't forget to create system users. E.g. for the root user:
 
