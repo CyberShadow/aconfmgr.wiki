@@ -45,4 +45,4 @@ white_list=(
 )
 IgnorePathsExcept ~ "${white_list[@]}"
 ```
-Now everything in your home directory expect the given whitelist will be ingored.
+Now everything in your home directory except the given whitelist will be ignored.
