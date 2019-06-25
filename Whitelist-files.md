@@ -17,7 +17,7 @@ function IgnorePathsExcept() {
         # -prune will prevent us from reaching the whitelisted files.
         while [ "$base" != '.' ]; do
             find_args+=(-path "$search_dir/$base" -o)
-            base="$(dirname $base)"
+            base="$(dirname "$base")"
         done
     done
     # Find everything except given whitelist and the directory 
