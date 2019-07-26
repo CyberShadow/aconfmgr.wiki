@@ -86,60 +86,128 @@ To convert your existing password/group files to the above helpers, you can use 
 #!/bin/bash
 set -euo pipefail
 
-config_dir=~/work/aconfmgr/config
 tmp_dir=tmp
 
 function Die() {
 	local fmt=$1
 	shift
+	# shellcheck disable=SC2059
 	printf "$fmt\n" "$@" 1>&2
 	exit 1
 }
 
+if [[ -r /etc/shadow ]]
+then
+	printf 'Importing from system configuration.\n' 1>&2
+	fn_passwd=/etc/passwd
+	fn_shadow=/etc/shadow
+	fn_group=/etc/group
+	fn_gshadow=/etc/gshadow
+else
+	for base in . config ~/.config/aconfmgr
+	do
+		if [[ -r "$base"/files/etc/passwd ]]
+		then
+			printf 'Importing from configuration in %s.\n' "$base" 1>&2
+			fn_passwd="$base"/files/etc/passwd
+			fn_group="$base"/files/etc/group
+			fn_gshadow="$base"/files/etc/gshadow
+			if [[ -f "$base"/passwd/shadow ]]
+			then
+				fn_shadow="$base"/passwd/shadow
+			else
+				fn_shadow="$base"/files/etc/gshadow
+			fi
+			break
+		fi
+	done
+	if [[ ! -v fn_passwd ]]
+	then
+		Die "Can't find import location - re-run as root to import from system or run from your aconfmgr config dir."
+	fi
+fi
+
+# Read users
+
+declare -A users
+user_order=()
+
+while IFS=: read -r username ppassword uid gid desc home shell
+do
+	test -z "${users[$username:seen]+x}" || Die 'Duplicate user in passwd file: %s' "$username"
+	user_order+=("$username")
+	users[$username:seen]=y
+	users[$username:ppassword]=$ppassword
+	users[$username:uid]=$uid
+	users[$username:gid]=$gid
+	users[$username:desc]=$desc
+	users[$username:home]=$home
+	users[$username:shell]=$shell
+done < $fn_passwd
+
+while IFS=: read -r username password last minage maxage pwwarn pwinact acctexp res
+do
+	test -n "${users[$username:seen]+x}" || Die 'Unknown user in shadow file: %s' "$username"
+	users[$username:password]=$password
+	users[$username:last]=$last
+	users[$username:minage]=$minage
+	users[$username:maxage]=$maxage
+	users[$username:pwwarn]=$pwwarn
+	users[$username:pwinact]=$pwinact
+	users[$username:acctexp]=$acctexp
+	users[$username:res]=$res
+done < $fn_shadow
+
+# Read groups
+
+declare -A groups
+group_order=()
+
 rm -rf "$tmp_dir"/usergroups
 mkdir -p "$tmp_dir"/usergroups
 
-# Read group membership information
-
-exec {fd_group}< "$config_dir"/files/etc/group
-exec {fd_gshadow}< "$config_dir"/files/etc/gshadow
-
-declare -A gpasswords
-
-while IFS=: read -r -u $fd_group gname _ _ gmembers
+while IFS=: read -r gname gpassword gid gmembers
 do
+	test -z "${groups[$gname:seen]+x}" || Die 'Duplicate group in group file %s' "$gname"
+	group_order+=("$gname")
+	groups[$gname:seen]=y
+	groups[$gname:gpassword]=$gpassword
+	groups[$gname:gid]=$gid
+	groups[$gname:gmembers]=$gmembers
+
 	gmembersarr=()
 	IFS=, read -ra gmembersarr <<<"$gmembers"
 	for member in "${gmembersarr[@]}"
 	do
 		printf '%s\n' "$gname" >> "$tmp_dir"/usergroups/"$member"
 	done
+done < $fn_group
 
-	IFS=: read -r -u $fd_gshadow gsname gspassword _ _
-	[[ "$gname" == "$gsname" ]] || Die 'group/gshadow group name mismatch'
-	gpasswords["$gname"]="$gspassword"
-done
-
-exec {fd_group}<&-
-exec {fd_gshadow}<&-
+while IFS=: read -r gname gspassword gsadmins gsmembers
+do
+	test -n "${groups[$gname:seen]+x}" || Die 'Unknown group in gshadow file: %s' "$gname"
+	groups[$gname:gspassword]=$gspassword
+	groups[$gname:gsadmins]=$gsadmins
+	groups[$gname:gsmembers]=$gsmembers
+done < $fn_gshadow
 
 # Convert users
-
-exec {fd_passwd}< "$config_dir"/files/etc/passwd
-exec {fd_shadow}< "$config_dir"/passwd/shadow
 
 declare -A usergroups
 
 rm -f generated-users.sh
 
-while IFS=: read -r -u $fd_passwd username ppassword uid gid desc home shell
+for username in "${user_order[@]}"
 do
-	IFS=: read -r -u $fd_shadow susername password last minage maxage pwwarn pwinact acctexp res
+	printf 'Processing user %s\n' "$username" 1>&2
+	for var in ppassword uid gid desc home shell  password last minage maxage pwwarn pwinact acctexp res
+	do
+		declare $var="${users[$username:$var]}"
+	done
 
-	[[ "$username"  == "$susername" ]] || Die 'passwd/shadow username mismatch'
-	[[ "$ppassword" == x            ]] || Die '/etc/passwd password is not x'
+	[[ "$ppassword" == x            ]] || Die 'passwd file password is not x'
 	[[ "$uid"       =~ ^[0-9]+$     ]] || Die 'UID not numeric'
-	[[ "$gid"       =~ ^[0-9]+$     ]] || Die 'UID not numeric'
+	[[ "$gid"       =~ ^[0-9]+$     ]] || Die 'GID not numeric'
 	[[ "$home"      == /*           ]] || Die 'Home directory not absolute path'
 	[[ "$shell"     == /*           ]] || Die 'Shell not absolute path'
 	[[ "$last"      =~ ^[0-9]*$     ]] || Die 'Last password change not empty or numeric'
@@ -150,14 +218,14 @@ do
 	[[ "$acctexp"   == ''           ]] || Die 'Account expiration date not empty'
 	[[ "$res"       == ''           ]] || Die 'Reserved field not empty'
 
-	groups=()
+	grouplist=()
 	if [[ -f "$tmp_dir"/usergroups/"$username" ]]
 	then
-		mapfile -t groups < "$tmp_dir"/usergroups/"$username"
+		mapfile -t grouplist < "$tmp_dir"/usergroups/"$username"
 	fi
-	IFS=, groupstr="${groups[*]}"
+	IFS=, groupstr="${grouplist[*]}"
 
-	gpassword="${gpasswords[$username]}"
+	gpassword="${groups[$username:gspassword]}"
 
 	env printf 'AddUser %q %q %d %d %q %q %q %q %q\n' \
 		   "$username" \
@@ -174,33 +242,25 @@ do
 	usergroups["$username"]="$gid"
 done
 
-if read -r -u $fd_shadow _
-then
-	Die 'shadow file longer than passwd file'
-fi
-
-exec {fd_passwd}<&-
-exec {fd_shadow}<&-
-
 # Convert groups
 
-exec {fd_group}< "$config_dir"/files/etc/group
-exec {fd_gshadow}< "$config_dir"/files/etc/gshadow
-
-while IFS=: read -r -u $fd_group gname gpassword gid gmembers
+for gname in "${group_order[@]}"
 do
-	IFS=: read -r -u $fd_gshadow gsname gspassword gsadmins gsmembers
+	printf 'Processing group %s\n' "$gname" 1>&2
+	for var in gpassword gid gmembers  gspassword gsadmins gsmembers
+	do
+		declare $var="${groups[$gname:$var]}"
+	done
 
-	[[ "$gpassword"  == x            ]] || Die '/etc/group password is not x'
+	[[ "$gpassword"  == x            ]] || Die 'group file password is not x'
 	[[ "$gid"        =~ ^[0-9]+$     ]] || Die 'GID not numeric'
-	[[ "$gsname"     == "$gname"     ]] || Die 'group/gshadow group name mismatch' 
 	[[ "$gspassword" =~ ^(|!|!!|x)$  ]] || Die 'Group password not empty, !, !!, or x: %q' "$gspassword"
 	[[ "$gsadmins"   == ''           ]] || Die 'Group administrators not empty'
 	[[ "$gsmembers"  == "$gmembers"  ]] || Die 'group/gshadow group members mismatch'
 
 	if [[ -n "${usergroups[$gname]+x}" ]]
 	then
-		[[ "$gid" == "${usergroups[$gname]}" ]] || Die 'User GID and user'\''s group GID mismatch'
+		[[ "$gid" == "${usergroups[$gname]}" ]] || Die 'User GID and user'\''s group GID mismatch: %s/%s' "$gid" "${usergroups[$gname]}"
 	else
 		env printf 'AddGroup %q %q %d\n' \
 			   "$gname" \
@@ -209,14 +269,6 @@ do
 			   >> generated-users.sh
 	fi
 done
-
-if read -r -u $fd_gshadow _
-then
-	Die 'gshadow file longer than group file'
-fi
-
-exec {fd_passwd}<&-
-exec {fd_shadow}<&-
 ```
 
 The script will create a `generated-users.sh` file in the current directory, which you can add to your `aconfmgr` configuration.
