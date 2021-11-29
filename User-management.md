@@ -61,6 +61,13 @@ function AddGroup() {
 	printf '%s:%s:%d:\n' "$name" x "$gid"    >> "$tmp_dir"/groups/group
 	printf '%s:%s::\n'   "$name" "$password" >> "$tmp_dir"/groups/gshadow
 }
+
+function AddUserToGroup() {
+	local user=$1
+	local group=$2
+
+	printf "%s\n" "$user" >> "$tmp_dir"/usergroups/"$group"
+}
 ```
 
 And, `98-10-apply-users.sh`, which will compile the information collected by the above helpers into `passwd`/`group` files:
@@ -105,6 +112,7 @@ Then, throughout your configuration, you can use the helpers when necessary:
 AddPackage util-linux # Miscellaneous system utilities for Linux
 AddUser uuidd x 68 68 x uuidd / /usr/bin/nologin ''
 AddGroup rfkill x 24
+AddUserToGroup alice audio
 ```
 
 Don't forget to create system users. E.g. for the root user:
