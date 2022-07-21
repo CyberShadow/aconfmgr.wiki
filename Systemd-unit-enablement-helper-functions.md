@@ -14,11 +14,11 @@ Here are some possibly useful helper functions for managing systemd units:
 # Caveat: This will not process Also directives, as it might in theory require
 # handling files from other packages. In addition you might not want to install
 # both this unit and the Also unit.
-# 
+#
 # --no-alias and --no-wanted-by can be used to disable installing those types of
 # links. This is useful if you want to just use socket and dbus activation and
 # don't want the unit to start on boot.
-# 
+#
 # --name is to be used for parameterised units ("foo@.service"), to provide the
 # parameter.
 #
@@ -84,13 +84,16 @@ function SystemdEnable() {
 	[[ ! -f "$unit_source" ]] && FatalError "$unit_source not found"
 
 	local target
+	local oIFS="$IFS"
 	# Process WantedBy lines (if enabled)
 	if [[ $do_wanted_by -eq 1 ]]; then
 		local name="${name_override:-${filename}}"
 		local -a wantedby
 
 		if grep -q WantedBy= "$unit_source"; then
-			IFS=$' \n\t' wantedby=( $(grep -E '^WantedBy=' "$unit_source" | cut -d= -f2) )
+			IFS=$' \n\t'
+			wantedby=( $(grep -E '^WantedBy=' "$unit_source" | cut -d= -f2) )
+			IFS="$oIFS"
 			for target in "${wantedby[@]}"; do
 				CreateLink "/etc/systemd/${type}/${target}.wants/${name}" "${unit}"
 			done
@@ -102,7 +105,9 @@ function SystemdEnable() {
 		local -a aliases
 
 		if grep -q Alias= "$unit_source"; then
-			IFS=$' \n\t' aliases=( $(grep -E '^Alias=' "$unit_source" | cut -d= -f2) )
+			IFS=$' \n\t'
+			aliases=( $(grep -E '^Alias=' "$unit_source" | cut -d= -f2) )
+			IFS="$oIFS"
 			for target in "${aliases[@]}"; do
 				CreateLink "/etc/systemd/${type}/${target}" "${unit}"
 			done
