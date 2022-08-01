@@ -101,7 +101,8 @@ do
 	cp "$output_dir"/files/etc/"$f"{,-}
 	if [[ $f == *shadow ]]
 	then
-		SetFileProperty /etc/"$f"{,-} mode 600
+		SetFileProperty /etc/"$f" mode 600
+		SetFileProperty /etc/"$f"- mode 600
 	fi
 done
 ```
