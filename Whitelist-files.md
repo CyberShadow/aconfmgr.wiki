@@ -1,4 +1,4 @@
-If you want to whitelist files insteadof balcklisting files using `IgnorePath` you can
+If you want to whitelist files instead of blacklisting files using `IgnorePath` you can
 define a helper function that ignores everything except a specific whitelist:
 
 ```bash
@@ -33,7 +33,7 @@ function IgnorePathsExcept() {
 }
 ```
 
-Lets say you want to track only specific folders and files from your home dierctory (`~`).
+Let's say you want to track only specific folders and files from your home directory (`~`).
 You can do this by simply defining a whitelist and using the helper function we just defined:
 ```bash
 white_list=(
