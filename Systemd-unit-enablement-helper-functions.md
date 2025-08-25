@@ -92,7 +92,7 @@ function SystemdEnable() {
 
 		if grep -q WantedBy= "$unit_source"; then
 			IFS=$' \n\t'
-			mapfile -t wantedby < <(sed -nE '/^WantedBy=/ {s/^WantedBy=//; s/ /\n/gp}' "$unit_source")
+			mapfile -t wantedby < <(sed -nE '/^WantedBy=/ {s/^WantedBy=//; s/ /\n/g; p}' "$unit_source")
 			IFS="$oIFS"
 			for target in "${wantedby[@]}"; do
 				CreateLink "/etc/systemd/${type}/${target}.wants/${name}" "${unit}"
@@ -106,7 +106,7 @@ function SystemdEnable() {
 
 		if grep -q Alias= "$unit_source"; then
 			IFS=$' \n\t'
-			mapfile -t aliases < <(sed -nE '/^Aliases=/ {s/^Aliases=//; s/ /\n/gp}' "$unit_source")
+			mapfile -t aliases < <(sed -nE '/^Aliases=/ {s/^Aliases=//; s/ /\n/g; p}' "$unit_source")
 			IFS="$oIFS"
 			for target in "${aliases[@]}"; do
 				CreateLink "/etc/systemd/${type}/${target}" "${unit}"
